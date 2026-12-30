@@ -1,0 +1,49 @@
+name: Proof for the uploaded report
+on:
+  push:
+    branches: [proof-upload-report]
+permissions:
+  contents: read
+jobs:
+  failed-comparison:
+    name: A failed comparison still uploads the report
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: meter
+        uses: ./packages/action
+        continue-on-error: true
+        with:
+          scenarios: testnet-smoke.scenarios.json
+          baseline: proof/half-the-cpu.json
+      - name: The comparison must have failed
+        run: test "${{ steps.meter.outcome }}" = failure
+      - uses: actions/download-artifact@v7
+        with:
+          name: meter-report
+          path: from-artifact
+      - name: The artifact is the report
+        run: |
+          cat from-artifact/meter-report.json
+          cmp meter-report.json from-artifact/meter-report.json
+  second-use:
+    name: A second use in the same run does not fail
+    needs: failed-comparison
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./packages/action
+        with:
+          scenarios: testnet-smoke.scenarios.json
+          baseline: testnet-report.json
+  no-report:
+    name: A missing report adds no second error
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: meter
+        uses: ./packages/action
+        continue-on-error: true
+        with:
+          scenarios: no-such-file.json
+      - run: test "${{ steps.meter.outcome }}" = failure
